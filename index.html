@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="UTF-8">
+<title>Real Estate Registry</title>
+
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.2/dist/ethers.umd.min.js"></script>
+
+<style>
+
+* {
+    box-sizing: border-box;
+}
+body {
+    font-family: Arial;
+    background: #f4f6f9;
+    padding: 30px;
+}
+
+.container {
+    max-width: 900px;
+    margin: auto;
+}
+
+.card {
+    background: white;
+    padding: 20px;
+    margin-bottom: 20px;
+    border-radius: 10px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+}
+
+input {
+    width: 100%;
+    padding: 10px;
+    margin: 5px 0;
+}
+
+button {
+    padding: 10px;
+    background: #2563eb;
+    color: white;
+    border: none;
+    cursor: pointer;
+    width: 100%;
+}
+
+button:hover {
+    opacity: 0.9;
+}
+
+#status {
+    margin-top: 10px;
+    font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>🏠 Real Estate Registry</h1>
+
+<button onclick="connectWallet()">Connect MetaMask</button>
+
+<div id="status">Not connected</div>
+
+<hr>
+
+<div class="card">
+<h3>Register Property</h3>
+<input id="addr" placeholder="Address">
+<input id="area" type="number" placeholder="Area">
+<button onclick="register()">Register</button>
+</div>
+
+<div class="card">
+<h3>Get Property</h3>
+<input id="id" type="number" placeholder="Property ID">
+<button onclick="getProp()">Get</button>
+<div id="result"></div>
+</div>
+
+<div class="card">
+<h3>Transfer Ownership</h3>
+<input id="tid" type="number" placeholder="Property ID">
+<input id="newOwner" placeholder="New Owner Address">
+<button onclick="transfer()">Transfer</button>
+</div>
+
+</div>
+
+<script>
+
+let provider;
+let signer;
+let contract;
+
+const contractAddress = "0x588A70d974f3cD82F09f7d925a8380e260069084";
+
+const abi = [
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "propertyId",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "address",
+        "name": "oldOwner",
+        "type": "address"
+      },
+      {
+        "indexed": false,
+        "internalType": "address",
+        "name": "newOwner",
+        "type": "address"
+      }
+    ],
+    "name": "OwnershipTransferred",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "id",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "string",
+        "name": "addressInfo",
+        "type": "string"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "area",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "address",
+        "name": "owner",
+        "type": "address"
+      }
+    ],
+    "name": "PropertyRegistered",
+    "type": "event"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "string",
+        "name": "_addressInfo",
+        "type": "string"
+      },
+      {
+        "internalType": "uint256",
+        "name": "_area",
+        "type": "uint256"
+      }
+    ],
+    "name": "registerProperty",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "_propertyId",
+        "type": "uint256"
+      },
+      {
+        "internalType": "address",
+        "name": "_newOwner",
+        "type": "address"
+      }
+    ],
+    "name": "transferOwnership",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "_propertyId",
+        "type": "uint256"
+      }
+    ],
+    "name": "getProperty",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      },
+      {
+        "internalType": "string",
+        "name": "",
+        "type": "string"
+      },
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      },
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "name": "properties",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "id",
+        "type": "uint256"
+      },
+      {
+        "internalType": "string",
+        "name": "addressInfo",
+        "type": "string"
+      },
+      {
+        "internalType": "uint256",
+        "name": "area",
+        "type": "uint256"
+      },
+      {
+        "internalType": "address",
+        "name": "owner",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "propertyCount",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  }
+];
+
+// ---------------- CONNECT ----------------
+async function connectWallet() {
+    if (!window.ethereum) {
+        alert("MetaMask nije instaliran");
+        return;
+    }
+
+    provider = new ethers.BrowserProvider(window.ethereum);
+    await provider.send("eth_requestAccounts", []);
+
+    signer = await provider.getSigner();
+
+    contract = new ethers.Contract(contractAddress, abi, signer);
+
+    document.getElementById("status").innerText =
+        "Connected: " + await signer.getAddress();
+
+    console.log("Contract ready:", contract);
+    const code = await provider.getCode(contractAddress);
+console.log("Contract code:", code);
+
+console.log(await provider.getNetwork());
+console.log("Property count:", await contract.propertyCount());
+}
+
+// ---------------- SAFETY CHECK ----------------
+function requireContract() {
+    if (!contract) {
+        alert("Prvo klikni Connect MetaMask!");
+        throw new Error("Contract not initialized");
+    }
+}
+
+// ---------------- REGISTER ----------------
+async function register() {
+    try {
+        requireContract();
+
+        const addr = document.getElementById("addr").value;
+        const area = document.getElementById("area").value;
+
+        const tx = await contract.registerProperty(addr, area);
+        await tx.wait();
+
+        alert("Property registered!");
+    } catch (e) {
+        alert(e.reason || e.message);
+    }
+}
+
+// ---------------- GET PROPERTY ----------------
+async function getProp() {
+    try {
+        requireContract();
+
+        const id = document.getElementById("id").value;
+
+        const p = await contract.getProperty(id);
+
+        document.getElementById("result").innerHTML =
+            `<b>ID:</b> ${p[0]} <br>
+             <b>Address:</b> ${p[1]} <br>
+             <b>Area:</b> ${p[2]} <br>
+             <b>Owner:</b> ${p[3]}`;
+    } catch (e) {
+        alert(e.message);
+    }
+}
+
+// ---------------- TRANSFER ----------------
+async function transfer() {
+    try {
+        requireContract();
+
+        const id = document.getElementById("tid").value;
+        const owner = document.getElementById("newOwner").value;
+
+        const tx = await contract.transferOwnership(id, owner);
+        await tx.wait();
+
+        alert("Ownership transferred!");
+    } catch (e) {
+        alert(e.reason || e.message);
+    }
+}
+
+</script>
+
+</body>
+</html>
